@@ -1280,7 +1280,7 @@ function logout(expired) {
 }
 
 /* ---------- Spotify Web API ---------- */
-class ApiError extends Error { constructor(status, msg, reason) { super(msg); this.status = status; this.reason = reason; } }
+class ApiError extends Error { constructor(status, msg, reason, path) { super(msg); this.status = status; this.reason = reason; this.path = path || ''; } }
 async function api(path, { method = 'GET', query, body, retry = true } = {}) {
   const t = await getToken();
   if (!t) throw new ApiError(401, 'Nicht mit Spotify verbunden');
@@ -1298,13 +1298,13 @@ async function api(path, { method = 'GET', query, body, retry = true } = {}) {
     if (reason === 'QUOTA_EXCEEDED') throw new ApiError(429, 'Spotify-Kontingent aufgebraucht – später nochmals versuchen', reason);
     if (retry) { await sleep(Math.min(+r.headers.get('Retry-After') || 3, 15) * 1000); return api(path, { method, query, body, retry: false }); }
   }
-  if (!r.ok) throw new ApiError(r.status, (j && j.error && j.error.message) || ('Spotify-Fehler ' + r.status), j && j.error && j.error.reason);
+  if (!r.ok) throw new ApiError(r.status, (j && j.error && j.error.message) || ('Spotify-Fehler ' + r.status), j && j.error && j.error.reason, method + ' ' + path);
   return j;
 }
 function errMsg(e) {
   if (e.reason === 'PREMIUM_REQUIRED') return 'Dafür braucht es Spotify Premium.';
   if (e.status === 401) return 'Bitte zuerst mit Spotify verbinden.';
-  if (e.status === 403) return 'Spotify hat abgelehnt: ' + e.message;
+  if (e.status === 403) return 'Spotify hat abgelehnt: ' + e.message + (e.path ? ' (' + e.path + ')' : '');
   if (e.status === 404) return 'Kein Spotify-Gerät erreichbar – öffne kurz die Spotify-App.';
   return e.message || String(e);
 }
@@ -1365,7 +1365,7 @@ function scoreTrack(tr, t, a) {
   return s;
 }
 async function searchTracks(q, limit = 10) {
-  const j = await api('/search', { query: { q, type: 'track', limit, market: 'from_token' } });
+  const j = await api('/search', { query: { q, type: 'track', limit } });
   return (j && j.tracks && j.tracks.items) || [];
 }
 async function findTrack(t, a) {
@@ -1509,7 +1509,7 @@ async function prefetch() {
 async function poll() {
   if (ui.view !== 'play' || !game || game.done || !tok || document.hidden || player.busy) return;
   try {
-    const j = await api('/me/player', { query: { market: 'from_token' } });
+    const j = await api('/me/player');
     if (player.busy) return;
     if (!j) { player.playing = false; }
     else {
@@ -1882,7 +1882,7 @@ async function doImport() {
   out.textContent = 'Lade…';
   try {
     while (true) {
-      const j = await api(`/playlists/${id}/items`, { query: { limit: 50, offset, market: 'from_token' } });
+      const j = await api(`/playlists/${id}/items`, { query: { limit: 50, offset } });
       const items = (j && j.items) || null;
       if (!items) { noItems = true; break; }
       total = j.total || total;
